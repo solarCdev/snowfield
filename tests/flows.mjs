@@ -100,13 +100,21 @@ try{
    await snap(q,key+'-exposed')
    assert.equal(await q.locator('dialog').count(),0)
    await q.touchscreen.tap(x,y)
+   // Some mobile browsers retarget the opening tap's trailing click to the new backdrop.
+   await q.evaluate(({x,y})=>{
+     const dialog=document.querySelector('dialog[open]')
+     if(!dialog)throw new Error('Viewer closed during the opening tap')
+     dialog.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y,detail:1}))
+   },{x,y})
+   assert.equal(await q.locator('dialog[open]').count(),1,key+' should stay open after the opening click')
    await q.waitForTimeout(1000)
    await snap(q,key)
    await q.waitForSelector('dialog')
    if(o.letter)assert.equal(await q.locator('dialog p').textContent(),message)
    if(o.gift)assert.equal(await q.locator('dialog p').textContent(),o.gift.message)
-   await btn(q,'닫기')
-   await q.waitForTimeout(150)
+   if(o.gift)await q.touchscreen.tap(12,720)
+   else await q.getByRole('button',{name:'닫기',exact:true}).tap()
+   await q.waitForSelector('dialog',{state:'detached'})
  }
  await reveal(data.objects[0],'letter')
  await reveal(data.objects[1],'gift')

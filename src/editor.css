@@ -19,6 +19,7 @@ nav button:first-child{background:var(--ink);color:white}
 nav button:last-child{color:#a51e39}
 nav button:hover:not(:disabled):not(.primary){color:var(--ink)}
 .adjust{width:95%}
+.gesture-hint{position:absolute;bottom:calc(100% + 10px);font-size:12px;color:#fffaf1;text-shadow:0 1px 4px #180c06;white-space:nowrap;pointer-events:none}
 .adjust label{margin:0;min-height:48px;gap:18px}
 .adjust input{flex:1}
 dialog{width:min(92vw,404px);max-height:85dvh;color:var(--ink);border:none;background:#fffcf5;padding:16px 22px 24px;border-radius:22px;box-shadow:0 8px 50px #07181f29;overscroll-behavior:contain}
@@ -55,6 +56,7 @@ dialog canvas{display:block;touch-action:none;width:min(100%,32dvh);margin:8px a
 .paper p{line-height:1.95;white-space:pre-wrap;user-select:text;font-family:Georgia,"Batang",serif}
 .paper footer{text-align:right}
 @media(max-height:650px) and (orientation:landscape){
+ .gesture-hint{white-space:normal;text-align:center;word-break:keep-all}
  .topbar{width:186px;left:10px;top:10px}
  .tray{right:10px;bottom:10px;width:144px}
  nav{display:grid;grid-template-columns:1fr 1fr}

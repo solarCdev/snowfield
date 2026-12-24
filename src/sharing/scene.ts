@@ -9,6 +9,7 @@ export type Item={id:string,kind:Kind,position:[number,number],rotation:number,s
 export type SceneData={version:1,seed:number,objects:Item[]}
 export const names={star:'별 장식',bauble:'유리볼',candy:'사탕지팡이',gift:'선물 상자',letter:'편지'}
 export const LIMIT=5500
+export const MIN_SCALE=.65, MAX_SCALE=1.22
 const MAX_RAW=64000
 export const radius=(o:Item)=>({star:.89,bauble:.95,candy:.97,gift:.9,letter:.94}[o.kind])*o.scale
 export const coord=(o:Item)=>({x:(o.position[0]-.5)*9,z:(o.position[1]-.5)*16})
@@ -40,7 +41,7 @@ export function validate(data:SceneData){
     check(/^[a-zA-Z0-9_-]+$/.test(item.id) && !ids.has(item.id))
     ids.add(item.id)
     color(item.color); pair(item.position)
-    range(item.scale,.65,1.22);range(item.rotation,-Math.PI,Math.PI)
+    range(item.scale,MIN_SCALE,MAX_SCALE);range(item.rotation,-Math.PI,Math.PI)
     const {x,z}=coord(item)
     check(Math.abs(x)+radius(item)<=4.50001 && Math.abs(z)+radius(item)<=8.00001)
     if(item.kind==='letter'){

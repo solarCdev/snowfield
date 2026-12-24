@@ -18,6 +18,12 @@ export function release(obj:T.Object3D) {
 }
 type Point={x:number,z:number}
 type Drag=Point & {id:number,startX:number,startZ:number,time:number,start:number,moved:boolean}
+type EditInput={
+  down:(event:PointerEvent)=>void
+  move:(event:PointerEvent)=>void
+  up:(event:PointerEvent)=>void
+  cancel:(id?:number)=>void
+}
 
 export class World {
   canvas: HTMLCanvasElement
@@ -42,9 +48,7 @@ export class World {
   low=false
   lost=false
   onResize?:()=>void
-  down?:(p:Point)=>void
-  move?:(p:Point)=>void
-  end?:()=>void
+  editInput?:EditInput
   tap?:(p:Point)=>void
   swept?:()=>void
   animate?:(time:number)=>boolean
@@ -62,12 +66,14 @@ export class World {
     window.addEventListener('resize',this.resize)
     document.addEventListener('visibilitychange',()=>{
       this.drag=undefined
+      this.editInput?.cancel()
       if(!document.hidden) this.draw()
     })
     canvas.addEventListener('webglcontextlost',e=>{
       e.preventDefault()
       this.lost=true
       this.drag=undefined
+      this.editInput?.cancel()
       document.querySelector('#status')!.textContent='화면 연결을 복구하고 있어요. 계속 보이지 않으면 새로고침해 주세요.'
     })
     canvas.addEventListener('webglcontextrestored',()=>{
@@ -78,7 +84,7 @@ export class World {
   }
   reset(seed:number,mode:World['mode'],margin=1) {
     this.drag=undefined
-    this.animate=this.down=this.tap=this.move=this.end=this.swept=this.onResize=undefined
+    this.animate=this.editInput=this.tap=this.swept=this.onResize=undefined
     this.mode=mode; this.margin=margin
     this.falling=false; this.flakes.life.fill(0)
     if(this.snow) {
@@ -95,6 +101,7 @@ export class World {
     const {clientWidth:w,clientHeight:h}=this.canvas
     if(!w || !h) return
     this.drag=undefined
+    this.editInput?.cancel()
     const scale=Math.max(9/w,16/h)*this.margin
     this.width=w*scale; this.height=h*scale
     this.radius=Math.max(.68,Math.min(1.48,scale*(matchMedia('(pointer:coarse)').matches?43:54)))
@@ -127,36 +134,36 @@ export class World {
   bind(){
     const c=this.canvas
     c.onpointerdown=e=>{
-      if(e.button!==0 || !e.isPrimary || this.drag || this.mode==='locked')return
+      if(e.button!==0 || this.mode==='locked' || this.lost)return
+      if(this.mode==='edit')return this.editInput?.down(e)
+      if(!e.isPrimary || this.drag)return
       const p=this.point(e)
       this.drag={...p,startX:e.clientX,startZ:e.clientY,moved:false,id:e.pointerId,time:e.timeStamp,start:e.timeStamp}
       c.setPointerCapture(e.pointerId)
-      this.down?.(p)
     }
     const sample=(e:PointerEvent)=>{
       const d=this.drag
-      if(!d || d.id!==e.pointerId || this.mode==='locked')return
+      if(!d || d.id!==e.pointerId || this.mode!=='explore')return
       if(!d.moved && Math.hypot(e.clientX-d.startX,e.clientY-d.startZ)<5)return
       const p=this.point(e)
-      if(this.mode==='explore'){
-        sweep(this.field,d.x,d.z,p.x,p.z,this.radius,e.timeStamp-d.time,this.spray)
-        this.swept?.()
-      } else this.move?.(p)
+      sweep(this.field,d.x,d.z,p.x,p.z,this.radius,e.timeStamp-d.time,this.spray)
+      this.swept?.()
       d.x=p.x; d.z=p.z; d.time=e.timeStamp; d.moved=true
       this.draw()
     }
     c.onpointermove=e=>{
+      if(this.mode==='edit')return this.editInput?.move(e)
       if(!this.drag)return
       const events=e.getCoalescedEvents?.()
       if(events?.length) for(const event of events) sample(event)
       else sample(e)
     }
     c.onpointerup=e=>{
+      if(this.mode==='edit')return this.editInput?.up(e)
       const d=this.drag
       if(!d || d.id!==e.pointerId)return
       sample(e)
       this.drag=undefined
-      if(this.mode==='edit')this.end?.()
       if(!d.moved && e.timeStamp-d.start<400 && this.mode==='explore') {
         this.field.press(d.x,d.z,this.radius,0,0,.19)
         this.tap?.(d)
@@ -164,6 +171,7 @@ export class World {
       }
     }
     c.onpointercancel=c.onlostpointercapture=e=>{
+      this.editInput?.cancel(e.pointerId)
       if(this.drag?.id===e.pointerId)this.drag=undefined
     }
   }

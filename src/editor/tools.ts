@@ -15,7 +15,19 @@ export function sheet(title:string,body:string){
   dlg.innerHTML='<header><h2>'+title+'</h2><button class="x" aria-label="닫기">×</button></header>'+body
   dlg.querySelector<HTMLButtonElement>('.x')!.onclick=()=>dlg.close()
   dlg.onclose=()=>dlg.remove()
-  dlg.onclick=e=>{if(e.target===dlg && (e.clientY<dlg.getBoundingClientRect().top || e.clientY>dlg.getBoundingClientRect().bottom || e.clientX<dlg.getBoundingClientRect().left || e.clientX>dlg.getBoundingClientRect().right))dlg.close()}
+  // A tap that opens the dialog on pointerup can still send a click to its backdrop.
+  const onBackdrop=(e:MouseEvent)=>{
+    if(e.target!==dlg)return false
+    const {top,bottom,left,right}=dlg.getBoundingClientRect()
+    return e.clientY<top || e.clientY>bottom || e.clientX<left || e.clientX>right
+  }
+  let startedOutside=false
+  dlg.onpointerdown=e=>{startedOutside=e.isPrimary && e.button===0 && onBackdrop(e)}
+  dlg.onpointercancel=()=>{startedOutside=false}
+  dlg.onclick=e=>{
+    if(startedOutside && onBackdrop(e))dlg.close()
+    startedOutside=false
+  }
   document.body.append(dlg)
   dlg.showModal()
   return dlg

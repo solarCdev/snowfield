@@ -1,8 +1,9 @@
 import {World,release} from '../core/World.ts'
 import {model,place} from '../objects/models.ts'
 import {ruby,gold} from '../objects/ornaments.ts'
-import {coord,encode,kinds,names,radius,type Item,type Kind,type SceneData} from '../sharing/scene.ts'
+import {coord,encode,kinds,names,radius,MIN_SCALE,MAX_SCALE,type Item,type Kind,type SceneData} from '../sharing/scene.ts'
 import {decorate,sheet,toast} from '../editor/tools.ts'
+import {placement} from '../editor/placement.ts'
 
 const icons=[
   'M12 4v16M4 12h16',
@@ -21,16 +22,17 @@ function near(data:SceneData,x:number,z:number,skip?:Item){
 export function create(w:World,ui:HTMLElement,data:SceneData,preview:(url:string)=>void,changed:()=>void){
   w.reset(data.seed,'edit',1.32)
   let selection:Item|undefined
-  let offX=0,offZ=0
+  let showGestureHint=matchMedia('(any-pointer: coarse)').matches
   const edit=()=>{
     w.mode='edit'
     w.snow.visible=false;w.falling=false;w.animate=undefined
     ui.innerHTML=`<div class="topbar"><a href="/" aria-label="메인으로">‹</a><strong>나의 눈밭</strong><button class="done">완료</button></div>
       <div class="boundary"></div><div class="selection"></div>
       <p class="empty">아래에서 물건을 추가해 보세요.</p>
-      <div class="tray"><div class="adjust"></div><nav>${['추가','꾸미기','회전','크기','삭제'].map((n,i)=>'<button><svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+n+'</button>').join('')}</nav></div>`
+      <div class="tray"><div class="gesture-hint" hidden>두 손가락으로 크기와 회전을 조절해 보세요</div><div class="adjust"></div><nav>${['추가','꾸미기','회전','크기','삭제'].map((n,i)=>'<button><svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+n+'</button>').join('')}</nav></div>`
     const buttons=ui.querySelectorAll<HTMLButtonElement>('nav button')
     const adjust=ui.querySelector<HTMLElement>('.adjust')!
+    const hint=ui.querySelector<HTMLElement>('.gesture-hint')!
     const box=ui.querySelector<HTMLElement>('.selection')!
     const edge=ui.querySelector<HTMLElement>('.boundary')!
     const mark=()=>{
@@ -43,9 +45,10 @@ export function create(w:World,ui:HTMLElement,data:SceneData,preview:(url:string
       Object.assign(box.style,{width:radius(o)*200/w.width+'%',height:radius(o)*200/w.height+'%',left:(50+x*100/w.width)+'%',top:(50+z*100/w.height)+'%'})
     }
     const select=(o?:Item)=>{
+      if(o!==selection)adjust.replaceChildren()
       selection=o
       buttons.forEach((b,i)=>b.disabled=!!i && !o)
-      adjust.replaceChildren()
+      hint.hidden=!o || !showGestureHint
       ui.querySelector<HTMLElement>('.empty')!.hidden=!!data.objects.length
       mark()
     }
@@ -82,7 +85,7 @@ export function create(w:World,ui:HTMLElement,data:SceneData,preview:(url:string
     buttons[1].onclick=()=>customize(selection!)
     for(const i of [2,3])buttons[i].onclick=()=>{
       const o=selection!,key=i===2?'rotation':'scale'
-      adjust.innerHTML='<label>'+(i===2?'회전':'크기')+'<input type="range" min="'+(i===2?-3.14159:.65)+'" max="'+(i===2?3.14159:1.22)+'" step=".01" value="'+o[key]+'"></label>'
+      adjust.innerHTML='<label>'+(i===2?'회전':'크기')+'<input type="range" name="'+key+'" min="'+(i===2?-3.14159:MIN_SCALE)+'" max="'+(i===2?3.14159:MAX_SCALE)+'" step=".01" value="'+o[key]+'"></label>'
       const input=adjust.querySelector('input')!
       input.oninput=()=>{
         o[key]=+input.value
@@ -102,25 +105,27 @@ export function create(w:World,ui:HTMLElement,data:SceneData,preview:(url:string
       if(near(data,x,z,o))toast('물건이 겹쳐 있어요. 조금 떨어뜨려 보세요.')
     }
     w.onResize=mark
-    w.down=p=>{
-      const o=near(data,p.x,p.z)
-      select(o)
-      if(o){offX=coord(o).x-p.x;offZ=coord(o).z-p.z}
-    }
-    w.move=p=>{
-      const o=selection
-      if(!o)return
-      setPos(o,p.x+offX,p.z+offZ)
-      update(o)
-    }
-    w.end=()=>{if(selection)overlap(selection)}
+    w.editInput=placement(w,{
+      hit:(x,z)=>near(data,x,z),
+      selected:()=>selection,
+      select,
+      onPinch:()=>{showGestureHint=false;hint.hidden=true},
+      place:(o,x,z)=>{
+        setPos(o,x,z)
+        const slider=adjust.querySelector('input')
+        if(slider)slider.value=String(slider.name==='rotation'?o.rotation:o.scale)
+        update(o)
+      },
+      finish:overlap
+    })
+    ui.querySelector('.tray')!.addEventListener('pointerdown',()=>w.editInput?.cancel())
     select()
     ui.querySelector<HTMLButtonElement>('.done')!.onclick=()=>{
       const blank=data.objects.find(o=>(o.letter && !o.letter.body.trim()) || (o.gift && !o.gift.message.trim()))
       if(blank){select(blank);customize(blank);return}
       let url:string
       try{url=encode(data,location.origin)}catch(e){toast((e as Error).message);return}
-      w.mode='locked';w.drag=undefined;w.onResize=undefined
+      w.mode='locked';w.editInput=undefined;w.onResize=undefined
       toast('')
       ui.replaceChildren()
       const start=performance.now(),reduced=w.flakes.reduced.matches
