@@ -22,7 +22,8 @@ try{
   await page.waitForTimeout(180)
   await page.getByText('완료',{exact:true}).click()
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined}))
-  await page.getByText('링크 복사').click()
+  const localCopy=page.getByRole('button',{name:/^(저장 없이 긴 )?링크 복사$/})
+  await localCopy.click()
   const link=await page.locator('dialog input').inputValue()
   const [x,z]=decode(new URL(link).hash).objects[0].position
   assert.ok(x<.4 && z<.4)
@@ -30,7 +31,7 @@ try{
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{
     value:{writeText:async value=>{window.copied=value}}
   }))
-  await page.getByText('링크 복사').click()
+  await localCopy.click()
   assert.equal(await page.evaluate(()=>window.copied),link)
   const reader=await browser.newPage({viewport:{width:1280,height:760}})
   reader.setDefaultTimeout(7000)

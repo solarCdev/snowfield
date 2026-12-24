@@ -3,6 +3,7 @@ import { home } from './pages/home.ts'
 import { create } from './pages/create.ts'
 import { receive } from './pages/receive.ts'
 import { decode,invalid,type SceneData } from './sharing/scene.ts'
+import { readLink } from './sharing/links.ts'
 import './styles.css'
 import './editor.css'
 
@@ -34,6 +35,19 @@ function boot(){
         history.pushState({preview:key},'',url)
         route()
       },()=>dirty=true)
+    }else if(location.pathname.startsWith('/s/')){
+      world.reset(1,'locked')
+      ui.innerHTML='<p role="status">눈밭을 불러오고 있어요.</p>'
+      let active=true
+      cleanup=()=>{active=false}
+      readLink(location.pathname.slice(3)).then(data=>{
+        if(active)cleanup=receive(world,ui,data,false)
+      }).catch(error=>{
+        if(!active)return
+        ui.innerHTML='<section class="notice"><p></p><button>다시 시도</button><a href="/">처음으로</a></section>'
+        ui.querySelector('p')!.textContent=error.message
+        ui.querySelector('button')!.onclick=route
+      })
     }else if(location.pathname==='/receive'){
       let data:SceneData
       try{data=decode(location.hash)}catch{

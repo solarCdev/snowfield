@@ -4,6 +4,7 @@ import {ruby,gold} from '../objects/ornaments.ts'
 import {coord,encode,kinds,names,radius,MIN_SCALE,MAX_SCALE,type Item,type Kind,type SceneData} from '../sharing/scene.ts'
 import {decorate,sheet,toast} from '../editor/tools.ts'
 import {placement} from '../editor/placement.ts'
+import {enabled,saveLink} from '../sharing/links.ts'
 
 const icons=[
   'M12 4v16M4 12h16',
@@ -139,12 +140,35 @@ export function create(w:World,ui:HTMLElement,data:SceneData,preview:(url:string
         ui.innerHTML=`<section class="result"><h2>눈 속에 마음을 담았어요</h2><p>링크를 가진 누구나 내용을 볼 수 있어요.<br>민감한 정보는 담지 마세요.</p>
         <button class="primary">링크 복사</button><div class="row"><button>미리보기</button><button>다시 편집</button></div></section>`
         const [copy,view,back]=ui.querySelectorAll('button')
-        copy.onclick=async()=>{
-          try{await navigator.clipboard.writeText(url);toast('링크를 복사했어요.')}
+        const copyUrl=async(link:string)=>{
+          try{await navigator.clipboard.writeText(link);toast('링크를 복사했어요.')}
           catch{
+            if(!copy.isConnected)return
             const modal=sheet('링크를 직접 복사해 주세요','<input readonly aria-label="편지 링크">')
             const input=modal.querySelector('input')!
-            input.value=url;input.select()
+            input.value=link;input.select()
+          }
+        }
+        copy.onclick=()=>copyUrl(url)
+        if(enabled){
+          const local=document.createElement('button')
+          local.textContent='저장 없이 긴 링크 복사'
+          local.onclick=()=>copyUrl(url)
+          copy.after(local)
+          ui.querySelector('.result p')!.textContent='짧은 링크를 만들면 편지와 장식이 Supabase에 기한 없이 저장돼요. 링크를 가진 누구나 읽을 수 있으니 민감한 정보는 담지 마세요.'
+          copy.textContent='저장하고 짧은 링크 복사'
+          let link=''
+          copy.onclick=async()=>{
+            copy.disabled=true
+            copy.textContent='링크 준비 중…'
+            try{
+              link ||= await saveLink(url)
+              if(copy.isConnected)await copyUrl(link)
+            }catch(e){if(copy.isConnected)toast((e as Error).message)}
+            finally{
+              copy.disabled=false
+              copy.textContent=link?'짧은 링크 다시 복사':'저장하고 짧은 링크 복사'
+            }
           }
         }
         view.onclick=()=>preview(url)

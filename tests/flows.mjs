@@ -2,14 +2,19 @@ import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { decode } from '../src/sharing/scene.ts'
+import { preview } from 'vite'
+const live=process.argv.includes('--live')
+const server=live && !process.env.TEST_URL ? await preview({configLoader:'runner',preview:{host:'127.0.0.1',port:4191}}) : null
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
-const url=process.env.TEST_URL||'http://127.0.0.1:5173'
+const url=process.env.TEST_URL||server?.resolvedUrls.local[0].replace(/\/$/,'')||'http://127.0.0.1:5173'
 const errors=[]
 mkdirSync('.test-output',{recursive:true})
 const options={isMobile:true,hasTouch:true,viewport:{width:390,height:844}}
 async function open(path){
  const p=await browser.newPage(options)
- p.setDefaultTimeout(5500)
+ p.setDefaultTimeout(live?14000:6500)
+ if(live)await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>window.copied=value}}))
+ p.on('requestfailed',request=>console.log(new URL(request.url()).pathname,request.failure()?.errorText))
  p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
  p.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.error(m.text())}})
  await p.goto(path)
@@ -32,8 +37,8 @@ try{
    await btn(p,'추가')
    await p.locator('.choice').filter({hasText:name}).click()
    if(name==='편지'){
-     await p.getByLabel('받는 사람',{exact:true}).fill('지유')
-     await p.getByLabel('보내는 사람',{exact:true}).fill('호준')
+     await p.getByLabel('받는 사람',{exact:true}).fill('테스트')
+     await p.getByLabel('보내는 사람',{exact:true}).fill('자동 검사')
      await p.getByLabel('편지 내용',{exact:true}).fill(message)
      await btn(p,'적용하기')
    }
@@ -69,6 +74,18 @@ try{
  await btn(p,'완료')
  await p.waitForTimeout(950)
  await snap(p,'falling')
+ let short
+ if(live){
+   let saves=0
+   p.on('request',r=>{if(r.url().endsWith('/rpc/snow_save_v1'))saves++})
+   await btn(p,'저장하고 짧은 링크 복사')
+   await btn(p,'짧은 링크 다시 복사')
+   short=await p.evaluate(()=>window.copied)
+   assert.equal(new URL(short).origin,url)
+   assert.match(new URL(short).pathname,/^\/s\/[a-f0-9]{32}$/)
+   console.log('Test link',short,'characters',short.length)
+   assert.equal(saves,1)
+ }
  await btn(p,'미리보기')
  await snap(p,'preview')
  const link=p.url()
@@ -84,8 +101,14 @@ try{
  await btn(p,'추가')
  await p.locator('.choice').filter({hasText:'별 장식'}).click()
  await btn(p,'삭제')
- const q=page=await open(link)
+ const q=page=await open(short||link)
  await q.waitForSelector('.greeting')
+ if(live){
+   const read=q.waitForResponse(r=>r.url().endsWith('/rpc/snow_read_v1'))
+   await q.reload()
+   assert.equal(await (await read).json(),new URL(link).hash.slice(6))
+   await q.waitForSelector('.greeting')
+ }
  await q.touchscreen.tap(195,422)
  assert.equal(await q.locator('dialog').count(),0)
  const session=await q.context().newCDPSession(q)
@@ -128,4 +151,4 @@ try{
 } catch(e) {
  if(page)await snap(page,'failed')
  throw e
-}finally{await browser.close()}
+}finally{await browser.close();await server?.close()}
